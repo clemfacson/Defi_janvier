@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Défi Janvier Duo • 174 km</title>
+    
+    <!-- Balises iOS / PWA pour une expérience plein écran sur iPhone -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Défi Duo">
+    <meta name="theme-color" content="#0d0d0d">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Canvas Confetti pour la micro-animation de validation -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <!-- Police Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        strava: '#FC4C02',
+                        partner: '#00D4AA',
+                        bgDeep: '#0d0d0d',
+                        bgCard: '#1a1a1a',
+                        bgElevated: '#242424',
+                        borderSubtle: '#333333',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #0d0d0d;
+            color: #ffffff;
+            font-family: 'Inter', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            overscroll-behavior-y: none;
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: calc(80px + env(safe-area-inset-bottom));
+        }
+
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Scrollbar discrète */
+        ::-webkit-scrollbar {
+            width: 4px;
+            height: 4px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0d0d0d;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #333;
+            border-radius: 99px;
+        }
+
+        /* Animation douce des onglets et modales */
+        .fade-in {
+            animation: fadeIn 0.25s ease-out forwards;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .slide-up {
+            animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        @keyframes slideUp {
+            from { transform: translateY(100%); }
+            to { transform: translateY(0); }
+        }
+
+        /* Safe area bottom pour la nav bar */
+        .bottom-nav {
+            padding-bottom: max(12px, env(safe-area-inset-bottom));
+        }
+    </style>
+</head>
+<body class="antialiased min-h-screen selection:bg-strava selection:text-white">
+
+    <!-- Header fixe -->
+    <header class="sticky top-0 z-30 bg-[#0d0d0d]/90 backdrop-blur-md border-b border-borderSubtle px-4 py-3 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-strava to-orange-600 flex items-center justify-center shadow-lg shadow-strava/20">
+                <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                </svg>
+            </div>
+            <div>
+                <h1 class="text-base font-bold leading-tight tracking-tight">Défi Janvier</h1>
+                <p id="headerDateText" class="text-[11px] text-neutral-400 font-medium">Jour 1 • 1 janv. 2027</p>
+            </div>
+        </div>
+
+        <!-- Badge utilisateur actif -->
+        <button id="activeUserToggle" class="flex items-center gap-2 bg-bgElevated hover:bg-neutral-700 border border-borderSubtle px-3 py-1.5 rounded-full transition-colors">
+            <span id="activeUserDot" class="w-2.5 h-2.5 rounded-full bg-strava"></span>
+            <span id="activeUserLabel" class="text-xs font-semibold">Moi</span>
+            <svg class="w-3.5 h-3.5 text-neutral-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l4-4 4 4m0 6l-4 4-4-4"/>
+            </svg>
+        </button>
+    </header>
+
+    <!-- Conteneur Principal -->
+    <main class="max-w-lg mx-auto px-4 pt-4 pb-8">
+
+        <!-- Indicateur de chargement / Sync -->
+        <div id="syncBanner" class="hidden mb-3 text-xs text-center py-1.5 px-3 rounded-lg bg-bgElevated border border-borderSubtle text-neutral-300 flex items-center justify-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span id="syncText">Synchronisé en temps réel</span>
+        </div>
+
+        <!-- VUE 1 : AUJOURD'HUI -->
+        <section id="view-today" class="fade-in space-y-5">
+            
+            <!-- Carte Héros : Objectif du jour + Rattrapage -->
+            <div class="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#1f1f1f] to-[#141414] border border-borderSubtle p-5 shadow-xl">
+                <div class="flex items-start justify-between mb-3">
+                    <div>
+                        <span id="todayBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-strava/20 text-strava border border-strava/30">
+                            Objectif du jour
+                        </span>
+                        <h2 id="heroDayTitle" class="text-2xl font-extrabold mt-2 tracking-tight">Jour 1</h2>
+                    </div>
+                    <div class="text-right">
+                        <span class="text-xs text-neutral-400 font-medium block">À courir</span>
+                        <span id="heroTargetKm" class="text-4xl font-extrabold tabular-nums text-white">2</span>
+                        <span class="text-sm font-bold text-neutral-400">km</span>
+                    </div>
+                </div>
+
+                <!-- Détail du rattrapage si retard > 0 -->
+                <div id="catchupAlert" class="hidden mb-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-2.5">
+                    <svg class="w-5 h-5 text-amber-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                    </svg>
+                    <div class="text-xs text-amber-200 leading-relaxed">
+                        <strong class="font-bold text-amber-400">Rattrapage inclus :</strong>
+                        <span id="catchupDetails">Tu as 2 km de retard à rattraper.</span>
+                    </div>
+                </div>
+
+                <div id="allCaughtUpMsg" class="hidden mb-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center gap-2.5">
+                    <span class="text-lg">🎉</span>
+                    <div class="text-xs text-emerald-200 font-medium">
+                        Tu es parfaitement à jour sur le défi ! Bravo !
+                    </div>
+                </div>
+
+                <button id="heroValidateBtn" class="w-full py-3.5 rounded-xl font-bold text-sm text-white shadow-lg transition-all active:scale-[0.98] flex items-center justify-center gap-2">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                    </svg>
+                    <span id="heroBtnText">Valider ma sortie du jour</span>
+                </button>
+            </div>
+
+            <!-- Compteur Global du Duo -->
+            <div class="rounded-2xl bg-bgCard border border-borderSubtle p-4">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-bold uppercase tracking-wider text-neutral-400">Ensemble • Objectif Duo</span>
+                    <span class="text-xs font-bold tabular-nums text-white"><span id="duoTotalKm">0</span> / 174 km</span>
+                </div>
+                <div class="w-full h-3 bg-bgElevated rounded-full overflow-hidden flex">
+                    <div id="duoBarP1" class="h-full bg-strava transition-all duration-500" style="width: 0%"></div>
+                    <div id="duoBarP2" class="h-full bg-partner transition-all duration-500" style="width: 0%"></div>
+                </div>
+                <div class="flex justify-between mt-2 text-[11px] text-neutral-400 font-medium">
+                    <span id="duoPct">0% complété</span>
+                    <span>Reste <span id="duoRemaining" class="tabular-nums text-neutral-300">174</span> km à deux</span>
+                </div>
+            </div>
+
+            <!-- Jauges Individuelles -->
+            <div class="grid grid-cols-1 gap-3">
+                <!-- Carte Joueur 1 -->
+                <div class="rounded-2xl bg-bgCard border border-borderSubtle p-4 flex flex-col gap-2.5">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm text-white" id="p1Avatar" style="background-color: #FC4C02;">M</div>
+                            <div>
+                                <h3 id="p1CardName" class="text-sm font-bold leading-tight">Moi</h3>
+                                <p id="p1CardStatus" class="text-[11px] text-neutral-400">0 sortie validée</p>
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-lg font-extrabold tabular-nums" id="p1TotalKm">0</span>
+                            <span class="text-xs text-neutral-400 font-semibold">/ 87 km</span>
+                        </div>
+                    </div>
+                    <div class="w-full h-2.5 bg-bgElevated rounded-full overflow-hidden">
+                        <div id="p1ProgressBar" class="h-full rounded-full transition-all duration-500" style="width: 0%; background-color: #FC4C02;"></div>
+                    </div>
+                    <div class="flex justify-between items-center text-[11px]">
+                        <span id="p1StreakBadge" class="text-neutral-400">🔥 Série : 0 j</span>
+                        <span id="p1RetardBadge" class="font-semibold text-neutral-400">À jour</span>
+                    </div>
+                </div>
+
+                <!-- Carte Joueur 2 -->
+                <div class="rounded-2xl bg-bgCard border border-borderSubtle p-4 flex flex-col gap-2.5">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm text-black" id="p2Avatar" style="background-color: #00D4AA;">C</div>
+                            <div>
+                                <h3 id="p2CardName" class="text-sm font-bold leading-tight">Ma copine</h3>
+                                <p id="p2CardStatus" class="text-[11px] text-neutral-400">0 sortie validée</p>
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-lg font-extrabold tabular-nums" id="p2TotalKm">0</span>
+                            <span class="text-xs text-neutral-400 font-semibold">/ 87 km</span>
+                        </div>
+                    </div>
+                    <div class="w-full h-2.5 bg-bgElevated rounded-full overflow-hidden">
+                        <div id="p2ProgressBar" class="h-full rounded-full transition-all duration-500" style="width: 0%; background-color: #00D4AA;"></div>
+                    </div>
+                    <div class="flex justify-between items-center text-[11px]">
+                        <span id="p2StreakBadge" class="text-neutral-400">🔥 Série : 0 j</span>
+                        <span id="p2RetardBadge" class="font-semibold text-neutral-400">À jour</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- VUE 2 : CALENDRIER (31 jours) -->
+        <section id="view-calendar" class="hidden fade-in space-y-4">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h2 class="text-lg font-bold">Calendrier Janvier 2027</h2>
+                    <p class="text-xs text-neutral-400">Cliquez sur un jour pour valider ou voir les détails</p>
+                </div>
+            </div>
+
+            <!-- Légende -->
+            <div class="flex flex-wrap gap-3 text-[11px] text-neutral-400 bg-bgCard border border-borderSubtle rounded-xl p-2.5">
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-strava"></span> <span id="legendP1">Moi</span></span>
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-partner"></span> <span id="legendP2">Ma copine</span></span>
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> À rattraper</span>
+            </div>
+
+            <!-- Liste des 31 jours -->
+            <div id="calendarList" class="space-y-2.5">
+                <!-- Généré dynamiquement par JS -->
+            </div>
+        </section>
+
+        <!-- VUE 3 : JOURNAL (Fil d'activité Strava) -->
+        <section id="view-feed" class="hidden fade-in space-y-4">
+            <div>
+                <h2 class="text-lg font-bold">Journal d'activité</h2>
+                <p class="text-xs text-neutral-400">Toutes les courses validées en duo</p>
+            </div>
+            <div id="feedList" class="space-y-3">
+                <!-- Généré dynamiquement par JS -->
+            </div>
+        </section>
+
+        <!-- VUE 4 : PROFILS & PARAMÈTRES -->
+        <section id="view-profiles" class="hidden fade-in space-y-5">
+            <div>
+                <h2 class="text-lg font-bold">Profils & Réglages</h2>
+                <p class="text-xs text-neutral-400">Configurez qui utilise cet iPhone et personnalisez vos noms</p>
+            </div>
+
+            <!-- Choix de l'utilisateur actif sur cet iPhone -->
+            <div class="rounded-2xl bg-bgCard border border-borderSubtle p-4 space-y-3">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-neutral-400">Qui utilise cet iPhone ?</h3>
+                <div class="grid grid-cols-2 gap-3">
+                    <button id="selectP1Btn" class="p-3.5 rounded-xl border-2 text-left transition-all">
+                        <div class="flex items-center gap-2 mb-1">
+                            <span id="p1SelectDot" class="w-3 h-3 rounded-full bg-strava"></span>
+                            <span class="text-xs font-bold text-neutral-400">Joueur 1</span>
+                        </div>
+                        <div id="p1SelectName" class="font-bold text-sm truncate">Moi</div>
+                    </button>
+                    <button id="selectP2Btn" class="p-3.5 rounded-xl border-2 text-left transition-all">
+                        <div class="flex items-center gap-2 mb-1">
+                            <span id="p2SelectDot" class="w-3 h-3 rounded-full bg-partner"></span>
+                            <span class="text-xs font-bold text-neutral-400">Joueur 2</span>
+                        </div>
+                        <div id="p2SelectName" class="font-bold text-sm truncate">Ma copine</div>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Personnalisation des prénoms & couleurs -->
+            <div class="rounded-2xl bg-bgCard border border-borderSubtle p-4 space-y-4">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-neutral-400">Personnalisation du duo</h3>
+                
+                <div class="space-y-2">
+                    <label class="text-xs text-neutral-300 font-medium block">Prénom / Surnom Joueur 1</label>
+                    <div class="flex gap-2">
+                        <input id="inputP1Name" type="text" placeholder="Ex: Alex" class="flex-1 bg-bgElevated border border-borderSubtle rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-strava">
+                        <input id="inputP1Color" type="color" value="#FC4C02" class="w-11 h-10 rounded-xl bg-bgElevated border border-borderSubtle p-1 cursor-pointer">
+                    </div>
+                </div>
+
+                <div class="space-y-2">
+                    <label class="text-xs text-neutral-300 font-medium block">Prénom / Surnom Joueur 2</label>
+                    <div class="flex gap-2">
+                        <input id="inputP2Name" type="text" placeholder="Ex: Julie" class="flex-1 bg-bgElevated border border-borderSubtle rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-partner">
+                        <input id="inputP2Color" type="color" value="#00D4AA" class="w-11 h-10 rounded-xl bg-bgElevated border border-borderSubtle p-1 cursor-pointer">
+                    </div>
+                </div>
+
+                <button id="saveProfilesBtn" class="w-full py-3 rounded-xl bg-white text-black font-bold text-sm hover:bg-neutral-200 transition-colors active:scale-[0.98]">
+                    Enregistrer les profils
+                </button>
+            </div>
+
+            <!-- Simulation de date (utile pour tester le rattrapage) -->
+            <div class="rounded-2xl bg-bgCard border border-borderSubtle p-4 space-y-3">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-neutral-400">Simulation de jour (Mode Test)</h3>
+                <p class="text-[11px] text-neutral-400">L'application utilise la vraie date en janvier 2027. Vous pouvez changer le jour simulé ci-dessous pour tester le rattrapage.</p>
+                <div class="flex items-center gap-3">
+                    <input id="simDaySlider" type="range" min="1" max="31" value="1" class="flex-1 accent-strava">
+                    <span class="text-sm font-bold tabular-nums w-16 text-right">Jour <span id="simDayValue">1</span></span>
+                </div>
+            </div>
+
+            <!-- Réinitialisation -->
+            <div class="rounded-2xl bg-bgCard border border-red-900/40 p-4 space-y-2">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-red-400">Zone de danger</h3>
+                <button id="resetChallengeBtn" class="w-full py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 font-semibold text-xs transition-colors">
+                    Réinitialiser toutes les courses
+                </button>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Barre de navigation inférieure (Mobile First) -->
+    <nav class="bottom-nav fixed bottom-0 left-0 right-0 z-40 bg-[#121212]/95 backdrop-blur-lg border-t border-borderSubtle px-2 pt-2">
+        <div class="max-w-lg mx-auto grid grid-cols-4 gap-1">
+            <button data-tab="today" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-strava transition-colors">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                </svg>
+                <span class="text-[10px] font-semibold mt-0.5">Aujourd'hui</span>
+            </button>
+            <button data-tab="calendar" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-neutral-400 hover:text-white transition-colors">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                </svg>
+                <span class="text-[10px] font-semibold mt-0.5">Calendrier</span>
+            </button>
+            <button data-tab="feed" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-neutral-400 hover:text-white transition-colors">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"/>
+                </svg>
+                <span class="text-[10px] font-semibold mt-0.5">Journal</span>
+            </button>
+            <button data-tab="profiles" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-neutral-400 hover:text-white transition-colors">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/>
+                </svg>
+                <span class="text-[10px] font-semibold mt-0.5">Profils</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- MODALE / DRAWER : Valider ou Modifier une sortie -->
+    <div id="runModal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm">
+        <div class="slide-up w-full max-w-lg bg-bgCard border-t sm:border border-borderSubtle rounded-t-3xl sm:rounded-3xl p-5 pb-8 sm:pb-5 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <div>
+                    <span id="modalPlayerBadge" class="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-strava/20 text-strava">Moi</span>
+                    <h3 id="modalTitle" class="text-lg font-extrabold mt-1">Valider le Jour 1</h3>
+                </div>
+                <button id="closeModalBtn" class="w-8 h-8 rounded-full bg-bgElevated flex items-center justify-center text-neutral-400 hover:text-white">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <form id="runForm" class="space-y-4">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="text-xs text-neutral-400 font-medium block mb-1">Distance (km)</label>
+                        <input id="modalDistance" type="number" step="0.1" min="0.1" required class="w-full bg-bgElevated border border-borderSubtle rounded-xl px-3.5 py-2.5 text-base font-bold tabular-nums text-white focus:outline-none focus:border-strava">
+                    </div>
+                    <div>
+                        <label class="text-xs text-neutral-400 font-medium block mb-1">Chrono (MM:SS)</label>
+                        <input id="modalTime" type="text" placeholder="Ex: 15:30" class="w-full bg-bgElevated border border-borderSubtle rounded-xl px-3.5 py-2.5 text-base font-bold tabular-nums text-white focus:outline-none focus:border-strava">
+                    </div>
+                </div>
+
+                <!-- Calcul auto de l'allure -->
+                <div class="flex items-center justify-between px-3.5 py-2 rounded-xl bg-bgElevated/60 border border-borderSubtle text-xs">
+                    <span class="text-neutral-400">Allure moyenne estimée :</span>
+                    <span id="modalPacePreview" class="font-bold tabular-nums text-white">--:-- /km</span>
+                </div>
+
+                <!-- Ressenti Emoji -->
+                <div>
+                    <label class="text-xs text-neutral-400 font-medium block mb-1.5">Ressenti</label>
+                    <div class="flex gap-2 justify-between" id="emojiSelector">
+                        <button type="button" data-emoji="🔥" class="emoji-btn flex-1 py-2 text-xl rounded-xl bg-bgElevated border border-borderSubtle hover:border-strava transition-all">🔥</button>
+                        <button type="button" data-emoji="💪" class="emoji-btn flex-1 py-2 text-xl rounded-xl bg-bgElevated border border-borderSubtle hover:border-strava transition-all">💪</button>
+                        <button type="button" data-emoji="😅" class="emoji-btn flex-1 py-2 text-xl rounded-xl bg-bgElevated border border-borderSubtle hover:border-strava transition-all">😅</button>
+                        <button type="button" data-emoji="🌧️" class="emoji-btn flex-1 py-2 text-xl rounded-xl bg-bgElevated border border-borderSubtle hover:border-strava transition-all">🌧️</button>
+                        <button type="button" data-emoji="🥰" class="emoji-btn flex-1 py-2 text-xl rounded-xl bg-bgElevated border border-borderSubtle hover:border-strava transition-all">🥰</button>
+                    </div>
+                </div>
+
+                <!-- Petite note -->
+                <div>
+                    <label class="text-xs text-neutral-400 font-medium block mb-1">Petite note (optionnel)</label>
+                    <textarea id="modalNote" rows="2" placeholder="Comment s'est passée la sortie ?" class="w-full bg-bgElevated border border-borderSubtle rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-strava resize-none"></textarea>
+                </div>
+
+                <div class="flex gap-2 pt-2">
+                    <button type="button" id="deleteRunBtn" class="hidden px-4 py-3 rounded-xl bg-red-500/10 text-red-400 border border-red-500/30 font-bold text-sm hover:bg-red-500/20">
+                        Supprimer
+                    </button>
+                    <button type="submit" id="saveRunBtn" class="flex-1 py-3 rounded-xl bg-strava text-white font-bold text-sm shadow-lg shadow-strava/20 hover:opacity-90 active:scale-[0.98] transition-all">
+                        Enregistrer la sortie
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODALE : Confirmation de réinitialisation -->
+    <div id="confirmResetModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+        <div class="w-full max-w-sm bg-bgCard border border-borderSubtle rounded-2xl p-5 space-y-4 text-center">
+            <div class="w-12 h-12 rounded-full bg-red-500/20 text-red-400 flex items-center justify-center mx-auto">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+            </div>
+            <div>
+                <h3 class="text-base font-bold">Tout réinitialiser ?</h3>
+                <p class="text-xs text-neutral-400 mt-1">Toutes les courses validées des deux joueurs seront effacées.</p>
+            </div>
+            <div class="flex gap-2">
+                <button id="cancelResetBtn" class="flex-1 py-2.5 rounded-xl bg-bgElevated text-white text-xs font-bold">Annuler</button>
+                <button id="confirmResetBtn" class="flex-1 py-2.5 rounded-xl bg-red-500 text-white text-xs font-bold">Oui, effacer</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOAST Notification -->
+    <div id="toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-white text-black px-4 py-2 rounded-full text-xs font-bold shadow-xl flex items-center gap-2">
+        <span id="toastMsg">Enregistré !</span>
+    </div>
+
+    <!-- Script Principal avec Firebase Firestore -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Planning exact de Janvier 2027 (Total : 87 km)
+        const SCHEDULE = [
+            2, 3, 1, 4, 2, 5, 1, 3, 2, 5,
+            1, 4, 2, 3, 1, 5, 2, 3, 1, 4,
+            2, 5, 1, 3, 2, 4, 1, 5, 2, 3,
+            5
+        ];
+        const TOTAL_KM_PER_PLAYER = 87;
+
+        // État global de l'application
+        let appState = {
+            activePlayer: 'p1', // 'p1' ou 'p2' (propre à cet appareil)
+            currentDay: 1, // Jour actuel (1 à 31)
+            profiles: {
+                p1: { name: 'Moi', color: '#FC4C02' },
+                p2: { name: 'Ma copine', color: '#00D4AA' }
+            },
+            // runs[player][dayNumber] = { distance, timeStr, pace, emoji, note, timestamp }
+            runs: {
+                p1: {},
+                p2: {}
+            }
+        };
+
+        // Déterminer le vrai jour si on est en janvier 2027
+        const now = new Date();
+        if (now.getFullYear() === 2027 && now.getMonth() === 0) {
+            appState.currentDay = now.getDate();
+        } else {
+            appState.currentDay = 1;
+        }
+
+        // Variables Firebase
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'defi-janvier-duo-2027';
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let isFirebaseReady = false;
+        let modalContext = { day: 1, player: 'p1', selectedEmoji: '🔥' };
+
+        // Initialisation de Firebase
+        async function initFirebase() {
+            try {
+                if (typeof __firebase_config === 'undefined') {
+                    console.warn("Firebase config non définie, mode hors-ligne local.");
+                    renderAll();
+                    return;
+                }
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                // Authentification obligatoire avant toute requête Firestore (RULE 3)
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        currentUser = user;
+                        isFirebaseReady = true;
+                        listenToChallengeData();
+                        document.getElementById('syncBanner').classList.remove('hidden');
+                    }
+                });
+            } catch (err) {
+                console.error("Erreur init Firebase :", err);
+                renderAll();
+            }
+        }
+
+        // Écoute temps réel du document partagé (RULE 1 : strict path)
+        function listenToChallengeData() {
+            if (!currentUser || !db) return;
+            const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'defiDuoState', 'main');
+            onSnapshot(docRef, (snapshot) => {
+                if (snapshot.exists()) {
+                    const data = snapshot.data();
+                    if (data.profiles) appState.profiles = data.profiles;
+                    if (data.runs) {
+                        appState.runs = {
+                            p1: data.runs.p1 || {},
+                            p2: data.runs.p2 || {}
+                        };
+                    }
+                } else {
+                    // Créer le document initial si inexistant
+                    saveDataToFirestore();
+                }
+                renderAll();
+            }, (error) => {
+                console.error("Erreur onSnapshot :", error);
+            });
+        }
+
+        // Sauvegarde dans Firestore
+        async function saveDataToFirestore() {
+            if (!currentUser || !db) return;
+            try {
+                const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'defiDuoState', 'main');
+                await setDoc(docRef, {
+                    profiles: appState.profiles,
+                    runs: appState.runs,
+                    updatedAt: Date.now()
+                });
+            } catch (err) {
+                console.error("Erreur de sauvegarde Firestore :", err);
+                showToast("Erreur de synchronisation");
+            }
+        }
+
+        // Calcul des statistiques pour un joueur
+        function calculatePlayerStats(playerKey) {
+            const pRuns = appState.runs[playerKey] || {};
+            let totalKm = 0;
+            let completedDaysCount = 0;
+            let missedKmBeforeToday = 0;
+            let plannedUntilToday = 0;
+
+            for (let d = 1; d <= 31; d++) {
+                const planned = SCHEDULE[d - 1];
+                if (d <= appState.currentDay) {
+                    plannedUntilToday += planned;
+                }
+                if (pRuns[d]) {
+                    totalKm += Number(pRuns[d].distance) || 0;
+                    completedDaysCount++;
+                } else if (d < appState.currentDay) {
+                    missedKmBeforeToday += planned;
+                }
+            }
+
+            // Règle de rattrapage :
+            // Objectif cumulé prévu jusqu'à aujourd'hui MOINS les km déjà validés
+            const remainingToTargetToday = Math.max(0, +(plannedUntilToday - totalKm).toFixed(1));
+            const todayPlanned = SCHEDULE[appState.currentDay - 1];
+            const catchupOnly = Math.max(0, +(remainingToTargetToday - (pRuns[appState.currentDay] ? 0 : todayPlanned)).toFixed(1));
+
+            // Calcul de la série (streak)
+            let streak = 0;
+            for (let d = appState.currentDay; d >= 1; d--) {
+                if (pRuns[d]) {
+                    streak++;
+                } else if (d < appState.currentDay) {
+                    break;
+                }
+            }
+
+            return {
+                totalKm: +totalKm.toFixed(1),
+                completedDaysCount,
+                remainingToTargetToday,
+                todayPlanned,
+                catchupOnly,
+                streak,
+                isTodayDone: !!pRuns[appState.currentDay]
+            };
+        }
+
+        // Calcul de l'allure (min/km) à partir de la distance et d'un texte "MM:SS" ou "HH:MM:SS"
+        function calculatePace(distanceKm, timeStr) {
+            if (!distanceKm || distanceKm <= 0 || !timeStr) return '--:--';
+            const parts = timeStr.trim().split(':').map(Number);
+            if (parts.some(isNaN)) return '--:--';
+            let totalSeconds = 0;
+            if (parts.length === 2) {
+                totalSeconds = parts[0] * 60 + parts[1];
+            } else if (parts.length === 3) {
+                totalSeconds = parts[0] * 3600 + parts[1] * 60 + parts[2];
+            } else {
+                return '--:--';
+            }
+            if (totalSeconds <= 0) return '--:--';
+            const secPerKm = totalSeconds / distanceKm;
+            const mins = Math.floor(secPerKm / 60);
+            const secs = Math.round(secPerKm % 60);
+            return `${mins}:${secs.toString().padStart(2, '0')}`;
+        }
+
+        // Rendu global
+        function renderAll() {
+            const p1 = appState.profiles.p1;
+            const p2 = appState.profiles.p2;
+            const activeP = appState.profiles[appState.activePlayer];
+            const statsP1 = calculatePlayerStats('p1');
+            const statsP2 = calculatePlayerStats('p2');
+            const activeStats = appState.activePlayer === 'p1' ? statsP1 : statsP2;
+
+            // Header
+            document.getElementById('headerDateText').textContent = `Jour ${appState.currentDay} • ${appState.currentDay} janv. 2027`;
+            document.getElementById('activeUserDot').style.backgroundColor = activeP.color;
+            document.getElementById('activeUserLabel').textContent = activeP.name;
+
+            // VUE AUJOURD'HUI - Carte Héros
+            document.getElementById('heroDayTitle').textContent = `Jour ${appState.currentDay}`;
+            document.getElementById('heroTargetKm').textContent = activeStats.remainingToTargetToday;
+            document.getElementById('heroValidateBtn').style.backgroundColor = activeP.color;
+            document.getElementById('todayBadge').style.color = activeP.color;
+            document.getElementById('todayBadge').style.borderColor = activeP.color + '55';
+            document.getElementById('todayBadge').style.backgroundColor = activeP.color + '20';
+
+            const catchupAlert = document.getElementById('catchupAlert');
+            const allCaughtUpMsg = document.getElementById('allCaughtUpMsg');
+            if (activeStats.remainingToTargetToday === 0) {
+                catchupAlert.classList.add('hidden');
+                allCaughtUpMsg.classList.remove('hidden');
+                document.getElementById('heroBtnText').textContent = "Modifier / Ajouter une sortie";
+            } else if (activeStats.catchupOnly > 0) {
+                catchupAlert.classList.remove('hidden');
+                allCaughtUpMsg.classList.add('hidden');
+                const baseMsg = activeStats.isTodayDone
+                    ? `Il te reste ${activeStats.catchupOnly} km de retard sur les jours précédents.`
+                    : `${activeStats.todayPlanned} km prévus aujourd'hui + ${activeStats.catchupOnly} km de rattrapage.`;
+                document.getElementById('catchupDetails').textContent = baseMsg;
+                document.getElementById('heroBtnText').textContent = `Valider ${activeStats.remainingToTargetToday} km`;
+            } else {
+                catchupAlert.classList.add('hidden');
+                allCaughtUpMsg.classList.add('hidden');
+                document.getElementById('heroBtnText').textContent = `Valider ma sortie (${activeStats.remainingToTargetToday} km)`;
+            }
+
+            // Compteur global Duo
+            const duoTotal = +(statsP1.totalKm + statsP2.totalKm).toFixed(1);
+            const duoPct = Math.min(100, Math.round((duoTotal / 174) * 100));
+            document.getElementById('duoTotalKm').textContent = duoTotal;
+            document.getElementById('duoPct').textContent = `${duoPct}% complété`;
+            document.getElementById('duoRemaining').textContent = Math.max(0, +(174 - duoTotal).toFixed(1));
+            document.getElementById('duoBarP1').style.width = `${(statsP1.totalKm / 174) * 100}%`;
+            document.getElementById('duoBarP1').style.backgroundColor = p1.color;
+            document.getElementById('duoBarP2').style.width = `${(statsP2.totalKm / 174) * 100}%`;
+            document.getElementById('duoBarP2').style.backgroundColor = p2.color;
+
+            // Carte Joueur 1
+            document.getElementById('p1Avatar').textContent = p1.name.charAt(0).toUpperCase();
+            document.getElementById('p1Avatar').style.backgroundColor = p1.color;
+            document.getElementById('p1CardName').textContent = p1.name;
+            document.getElementById('p1CardStatus').textContent = `${statsP1.completedDaysCount} / 31 sorties validées`;
+            document.getElementById('p1TotalKm').textContent = statsP1.totalKm;
+            document.getElementById('p1ProgressBar').style.width = `${Math.min(100, (statsP1.totalKm / TOTAL_KM_PER_PLAYER) * 100)}%`;
+            document.getElementById('p1ProgressBar').style.backgroundColor = p1.color;
+            document.getElementById('p1StreakBadge').textContent = `🔥 Série : ${statsP1.streak} j`;
+            document.getElementById('p1RetardBadge').textContent = statsP1.remainingToTargetToday > 0 ? `Reste ${statsP1.remainingToTargetToday} km` : '✅ À jour';
+            document.getElementById('p1RetardBadge').className = statsP1.remainingToTargetToday > 0 ? 'font-semibold text-amber-400' : 'font-semibold text-emerald-400';
+
+            // Carte Joueur 2
+            document.getElementById('p2Avatar').textContent = p2.name.charAt(0).toUpperCase();
+            document.getElementById('p2Avatar').style.backgroundColor = p2.color;
+            document.getElementById('p2CardName').textContent = p2.name;
+            document.getElementById('p2CardStatus').textContent = `${statsP2.completedDaysCount} / 31 sorties validées`;
+            document.getElementById('p2TotalKm').textContent = statsP2.totalKm;
+            document.getElementById('p2ProgressBar').style.width = `${Math.min(100, (statsP2.totalKm / TOTAL_KM_PER_PLAYER) * 100)}%`;
+            document.getElementById('p2ProgressBar').style.backgroundColor = p2.color;
+            document.getElementById('p2StreakBadge').textContent = `🔥 Série : ${statsP2.streak} j`;
+            document.getElementById('p2RetardBadge').textContent = statsP2.remainingToTargetToday > 0 ? `Reste ${statsP2.remainingToTargetToday} km` : '✅ À jour';
+            document.getElementById('p2RetardBadge').className = statsP2.remainingToTargetToday > 0 ? 'font-semibold text-amber-400' : 'font-semibold text-emerald-400';
+
+            // Légendes et Profils
+            document.getElementById('legendP1').textContent = p1.name;
+            document.getElementById('legendP2').textContent = p2.name;
+            document.getElementById('p1SelectName').textContent = p1.name;
+            document.getElementById('p2SelectName').textContent = p2.name;
+            document.getElementById('p1SelectDot').style.backgroundColor = p1.color;
+            document.getElementById('p2SelectDot').style.backgroundColor = p2.color;
+            document.getElementById('inputP1Name').value = p1.name;
+            document.getElementById('inputP1Color').value = p1.color;
+            document.getElementById('inputP2Name').value = p2.name;
+            document.getElementById('inputP2Color').value = p2.color;
+
+            const selectP1Btn = document.getElementById('selectP1Btn');
+            const selectP2Btn = document.getElementById('selectP2Btn');
+            selectP1Btn.style.borderColor = appState.activePlayer === 'p1' ? p1.color : '#333333';
+            selectP2Btn.style.borderColor = appState.activePlayer === 'p2' ? p2.color : '#333333';
+
+            document.getElementById('simDaySlider').value = appState.currentDay;
+            document.getElementById('simDayValue').textContent = appState.currentDay;
+
+            renderCalendar();
+            renderFeed();
+        }
+
+        // Rendu du Calendrier (31 jours)
+        function renderCalendar() {
+            const container = document.getElementById('calendarList');
+            container.innerHTML = '';
+            const p1 = appState.profiles.p1;
+            const p2 = appState.profiles.p2;
+
+            for (let d = 1; d <= 31; d++) {
+                const planned = SCHEDULE[d - 1];
+                const r1 = appState.runs.p1[d];
+                const r2 = appState.runs.p2[d];
+                const isToday = d === appState.currentDay;
+                const isPast = d < appState.currentDay;
+                const activeRun = appState.runs[appState.activePlayer][d];
+                const needsCatchup = isPast && !activeRun;
+
+                const row = document.createElement('div');
+                row.className = `rounded-xl p-3 border transition-all cursor-pointer active:scale-[0.99] flex items-center justify-between ${
+                    isToday
+                        ? 'bg-bgElevated border-white/40 shadow-md'
+                        : needsCatchup
+                            ? 'bg-amber-500/5 border-amber-500/40'
+                            : 'bg-bgCard border-borderSubtle'
+                }`;
+
+                row.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-lg flex flex-col items-center justify-center font-bold ${isToday ? 'bg-white text-black' : needsCatchup ? 'bg-amber-500/20 text-amber-400' : 'bg-bgElevated text-neutral-300'}">
+                            <span class="text-[9px] uppercase leading-none opacity-75">Jan</span>
+                            <span class="text-sm tabular-nums leading-tight">${d}</span>
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="text-sm font-bold tabular-nums">${planned} km</span>
+                                ${isToday ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/15 text-white">Aujourd\'hui</span>' : ''}
+                                ${needsCatchup ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400">À rattraper</span>' : ''}
+                            </div>
+                            <p class="text-[11px] text-neutral-400 mt-0.5">
+                                ${activeRun ? `${activeRun.emoji || '✅'} Validé : ${activeRun.distance} km ${activeRun.timeStr ? '• ' + activeRun.timeStr : ''}` : 'Appuyez pour valider'}
+                            </p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold ${r1 ? 'text-white' : 'bg-bgElevated text-neutral-600'}" style="${r1 ? 'background-color:' + p1.color : ''}" title="${p1.name}">
+                            ${r1 ? '✓' : p1.name.charAt(0)}
+                        </span>
+                        <span class="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold ${r2 ? 'text-black' : 'bg-bgElevated text-neutral-600'}" style="${r2 ? 'background-color:' + p2.color : ''}" title="${p2.name}">
+                            ${r2 ? '✓' : p2.name.charAt(0)}
+                        </span>
+                    </div>
+                `;
+
+                row.addEventListener('click', () => openRunModal(d, appState.activePlayer));
+                container.appendChild(row);
+            }
+        }
+
+        // Rendu du Journal (Fil d'activité)
+        function renderFeed() {
+            const container = document.getElementById('feedList');
+            const items = [];
+
+            ['p1', 'p2'].forEach((pKey) => {
+                const runs = appState.runs[pKey] || {};
+                Object.keys(runs).forEach((dayStr) => {
+                    items.push({
+                        playerKey: pKey,
+                        day: Number(dayStr),
+                        ...runs[dayStr]
+                    });
+                });
+            });
+
+            items.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+
+            if (items.length === 0) {
+                container.innerHTML = `
+                    <div class="rounded-2xl bg-bgCard border border-borderSubtle p-8 text-center">
+                        <span class="text-3xl">👟</span>
+                        <p class="text-sm font-bold mt-2">Aucune sortie enregistrée</p>
+                        <p class="text-xs text-neutral-400 mt-1">Validez votre première course pour lancer le fil d'activité !</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = '';
+            items.forEach((item) => {
+                const profile = appState.profiles[item.playerKey];
+                const card = document.createElement('div');
+                card.className = 'rounded-2xl bg-bgCard border border-borderSubtle p-4 space-y-3';
+                card.innerHTML = `
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold ${item.playerKey === 'p2' ? 'text-black' : 'text-white'}" style="background-color: ${profile.color}">
+                                ${profile.name.charAt(0).toUpperCase()}
+                            </div>
+                            <div>
+                                <p class="text-sm font-bold leading-tight">${profile.name}</p>
+                                <p class="text-[11px] text-neutral-400">Jour ${item.day} • ${item.day} janv. 2027</p>
+                            </div>
+                        </div>
+                        <span class="text-xl">${item.emoji || '🔥'}</span>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 bg-bgElevated/60 rounded-xl p-2.5 text-center">
+                        <div>
+                            <span class="text-[10px] text-neutral-400 block">Distance</span>
+                            <span class="text-sm font-extrabold tabular-nums">${item.distance} km</span>
+                        </div>
+                        <div>
+                            <span class="text-[10px] text-neutral-400 block">Temps</span>
+                            <span class="text-sm font-extrabold tabular-nums">${item.timeStr || '--:--'}</span>
+                        </div>
+                        <div>
+                            <span class="text-[10px] text-neutral-400 block">Allure</span>
+                            <span class="text-sm font-extrabold tabular-nums">${item.pace || '--:--'} /km</span>
+                        </div>
+                    </div>
+                    ${item.note ? `<p class="text-xs text-neutral-300 italic">"${item.note}"</p>` : ''}
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        // Ouverture de la modale de saisie
+        function openRunModal(day, playerKey) {
+            modalContext.day = day;
+            modalContext.player = playerKey;
+            const profile = appState.profiles[playerKey];
+            const existing = appState.runs[playerKey][day];
+            const planned = SCHEDULE[day - 1];
+
+            document.getElementById('modalPlayerBadge').textContent = profile.name;
+            document.getElementById('modalPlayerBadge').style.color = profile.color;
+            document.getElementById('modalPlayerBadge').style.backgroundColor = profile.color + '20';
+            document.getElementById('modalTitle').textContent = existing ? `Modifier le Jour ${day}` : `Valider le Jour ${day}`;
+
+            const distInput = document.getElementById('modalDistance');
+            const timeInput = document.getElementById('modalTime');
+            const noteInput = document.getElementById('modalNote');
+
+            distInput.value = existing ? existing.distance : planned;
+            timeInput.value = existing ? (existing.timeStr || '') : '';
+            noteInput.value = existing ? (existing.note || '') : '';
+            modalContext.selectedEmoji = existing ? (existing.emoji || '🔥') : '🔥';
+
+            updateEmojiSelectionUI();
+            updatePacePreview();
+
+            document.getElementById('saveRunBtn').style.backgroundColor = profile.color;
+            document.getElementById('deleteRunBtn').classList.toggle('hidden', !existing);
+            document.getElementById('runModal').classList.remove('hidden');
+        }
+
+        function updateEmojiSelectionUI() {
+            document.querySelectorAll('.emoji-btn').forEach((btn) => {
+                if (btn.dataset.emoji === modalContext.selectedEmoji) {
+                    btn.classList.add('border-strava', 'bg-strava/20', 'scale-105');
+                } else {
+                    btn.classList.remove('border-strava', 'bg-strava/20', 'scale-105');
+                }
+            });
+        }
+
+        function updatePacePreview() {
+            const dist = parseFloat(document.getElementById('modalDistance').value);
+            const time = document.getElementById('modalTime').value;
+            const pace = calculatePace(dist, time);
+            document.getElementById('modalPacePreview').textContent = `${pace} /km`;
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMsg').textContent = msg;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 2400);
+        }
+
+        // Gestion de la navigation par onglets
+        document.querySelectorAll('.nav-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const tab = btn.dataset.tab;
+                document.querySelectorAll('main > section').forEach((sec) => sec.classList.add('hidden'));
+                document.getElementById(`view-${tab}`).classList.remove('hidden');
+
+                document.querySelectorAll('.nav-btn').forEach((b) => {
+                    b.classList.remove('text-strava');
+                    b.classList.add('text-neutral-400');
+                });
+                btn.classList.add('text-strava');
+                btn.classList.remove('text-neutral-400');
+            });
+        });
+
+        // Événements UI
+        document.getElementById('activeUserToggle').addEventListener('click', () => {
+            appState.activePlayer = appState.activePlayer === 'p1' ? 'p2' : 'p1';
+            renderAll();
+            showToast(`Profil actif : ${appState.profiles[appState.activePlayer].name}`);
+        });
+
+        document.getElementById('heroValidateBtn').addEventListener('click', () => {
+            openRunModal(appState.currentDay, appState.activePlayer);
+        });
+
+        document.getElementById('closeModalBtn').addEventListener('click', () => {
+            document.getElementById('runModal').classList.add('hidden');
+        });
+
+        document.querySelectorAll('.emoji-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                modalContext.selectedEmoji = btn.dataset.emoji;
+                updateEmojiSelectionUI();
+            });
+        });
+
+        document.getElementById('modalDistance').addEventListener('input', updatePacePreview);
+        document.getElementById('modalTime').addEventListener('input', updatePacePreview);
+
+        document.getElementById('runForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const distance = parseFloat(document.getElementById('modalDistance').value);
+            const timeStr = document.getElementById('modalTime').value.trim();
+            const note = document.getElementById('modalNote').value.trim();
+            const pace = calculatePace(distance, timeStr);
+
+            appState.runs[modalContext.player][modalContext.day] = {
+                distance,
+                timeStr,
+                pace,
+                emoji: modalContext.selectedEmoji,
+                note,
+                timestamp: Date.now()
+            };
+
+            document.getElementById('runModal').classList.add('hidden');
+            renderAll();
+            await saveDataToFirestore();
+
+            // Confettis discrets !
+            if (typeof confetti === 'function') {
+                confetti({
+                    particleCount: 45,
+                    spread: 60,
+                    origin: { y: 0.7 },
+                    colors: [appState.profiles[modalContext.player].color, '#ffffff']
+                });
+            }
+            showToast("Sortie enregistrée ! 💪");
+        });
+
+        document.getElementById('deleteRunBtn').addEventListener('click', async () => {
+            delete appState.runs[modalContext.player][modalContext.day];
+            document.getElementById('runModal').classList.add('hidden');
+            renderAll();
+            await saveDataToFirestore();
+            showToast("Sortie supprimée");
+        });
+
+        // Profils & Réglages
+        document.getElementById('selectP1Btn').addEventListener('click', () => {
+            appState.activePlayer = 'p1';
+            renderAll();
+        });
+        document.getElementById('selectP2Btn').addEventListener('click', () => {
+            appState.activePlayer = 'p2';
+            renderAll();
+        });
+
+        document.getElementById('saveProfilesBtn').addEventListener('click', async () => {
+            const p1Name = document.getElementById('inputP1Name').value.trim() || 'Moi';
+            const p1Color = document.getElementById('inputP1Color').value;
+            const p2Name = document.getElementById('inputP2Name').value.trim() || 'Ma copine';
+            const p2Color = document.getElementById('inputP2Color').value;
+
+            appState.profiles.p1 = { name: p1Name, color: p1Color };
+            appState.profiles.p2 = { name: p2Name, color: p2Color };
+            renderAll();
+            await saveDataToFirestore();
+            showToast("Profils mis à jour !");
+        });
+
+        document.getElementById('simDaySlider').addEventListener('input', (e) => {
+            appState.currentDay = Number(e.target.value);
+            document.getElementById('simDayValue').textContent = appState.currentDay;
+            renderAll();
+        });
+
+        document.getElementById('resetChallengeBtn').addEventListener('click', () => {
+            document.getElementById('confirmResetModal').classList.remove('hidden');
+        });
+        document.getElementById('cancelResetBtn').addEventListener('click', () => {
+            document.getElementById('confirmResetModal').classList.add('hidden');
+        });
+        document.getElementById('confirmResetBtn').addEventListener('click', async () => {
+            appState.runs = { p1: {}, p2: {} };
+            document.getElementById('confirmResetModal').classList.add('hidden');
+            renderAll();
+            await saveDataToFirestore();
+            showToast("Défi réinitialisé");
+        });
+
+        // Démarrage
+        initFirebase();
+    </script>
+</body>
+</html>
